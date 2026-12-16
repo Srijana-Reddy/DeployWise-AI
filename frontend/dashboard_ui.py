@@ -1,5 +1,6 @@
 
 import streamlit as st
+import plotly.graph_objects as go
 import sys
 from pathlib import Path
 
@@ -9,29 +10,28 @@ from risk_prediction import calculate_risk
 
 
 def render_dashboard():
-    st.set_page_config(
-        page_title="DeployWise AI",
-        page_icon="🚀",
-        layout="wide"
-    )
 
-    st.title("🚀 DeployWise AI")
-    st.subheader("Intelligent DevOps Pipeline Agent")
+    st.markdown("# 🛡️ DeployWise AI")
+    st.markdown("### Intelligent DevOps Pipeline Agent")
+    st.caption("Remember failures. Predict risks. Deploy smarter.")
 
-    st.caption(
-        "Remember failures. Predict risks. Deploy smarter."
-    )
+    with st.sidebar:
+        st.title("DeployWise AI")
+        st.divider()
+        st.markdown("### Navigation")
+        st.write("📊 Deployment Dashboard")
+        st.write("🧠 Hindsight Memory")
+        st.write("🔍 Risk Intelligence")
+        st.write("🔗 Impact Analysis")
+        st.divider()
+        st.caption("AI-Powered DevOps Intelligence")
 
     st.divider()
 
-    with st.sidebar:
-        st.header("DeployWise AI")
-        st.info("AI-Powered Deployment Risk Analysis")
-        st.write("Powered by Hindsight Memory")
-
-    st.header("Deployment Information")
+    st.header("🚀 Deployment Information")
 
     with st.form("deployment_form"):
+
         col1, col2 = st.columns(2)
 
         with col1:
@@ -53,7 +53,7 @@ def render_dashboard():
 
         changes = st.text_area(
             "Infrastructure Changes",
-            placeholder="Describe the deployment changes..."
+            placeholder="Describe deployment changes..."
         )
 
         uploaded_file = st.file_uploader(
@@ -62,17 +62,19 @@ def render_dashboard():
         )
 
         submitted = st.form_submit_button(
-            "Analyze Deployment Risk",
-            use_container_width=True
+            "🔍 Analyze Deployment Risk",
+            use_container_width=True,
+            type="primary"
         )
 
     if submitted:
+
         if not service.strip() or not version.strip():
-            st.error("Please enter service name and version.")
+            st.error("Enter service name and version.")
             return None
 
         if uploaded_file is None:
-            st.error("Please upload a deployment log file.")
+            st.error("Please upload a deployment log.")
             return None
 
         log_text = uploaded_file.getvalue().decode(
@@ -80,10 +82,8 @@ def render_dashboard():
         )
 
         if not log_text.strip():
-            st.error("The uploaded log file is empty.")
+            st.error("Uploaded file is empty.")
             return None
-
-        st.success("Deployment information received!")
 
         return {
             "service": service,
@@ -95,57 +95,186 @@ def render_dashboard():
 
     return None
 
+
 def display_result(parsed, risk, recommendations=None):
 
     st.divider()
-    st.header("Deployment Risk Assessment")
+    st.header("📊 Deployment Risk Intelligence")
+
+    score = risk["score"]
+    level = risk["level"]
+
+    colors = {
+        "High": "#EF4444",
+        "Medium": "#EAB308",
+        "Low": "#22C55E"
+    }
+
+    color = colors.get(level, "#38BDF8")
 
     col1, col2, col3, col4 = st.columns(4)
 
-    col1.metric("Risk Score", f"{risk['score']}/100")
-    col2.metric("Risk Level", risk["level"])
+    col1.metric("Risk Score", f"{score}/100")
+    col2.metric("Risk Level", level)
     col3.metric("Errors", parsed["error_count"])
     col4.metric("Warnings", parsed["warning_count"])
 
-    st.progress(risk["score"] / 100)
+    if level == "High":
+        st.error("🚨 HIGH RISK — Review before deployment.")
 
-    if risk["level"] == "High":
-        st.error("HIGH RISK - Review before deployment")
-
-    elif risk["level"] == "Medium":
-        st.warning("MEDIUM RISK - Additional checks required")
+    elif level == "Medium":
+        st.warning("⚠️ MEDIUM RISK — Additional checks required.")
 
     else:
-        st.success("LOW RISK - No major risk signals detected")
+        st.success("LOW RISK — No major risk signals detected.")
 
-    st.subheader("Identified Risk Factors")
+    left, right = st.columns(2)
 
-    if risk["reasons"]:
-        for reason in risk["reasons"]:
-            st.write("•", reason)
-    else:
-        st.write("No significant risk factors detected.")
+    with left:
 
-    st.subheader("Historical Failure Memory")
+        st.subheader("Deployment Risk Gauge")
+
+        fig = go.Figure(go.Indicator(
+            mode="gauge+number",
+            value=score,
+            number={
+                "suffix": "/100",
+                "font": {"color": color}
+            },
+            gauge={
+                "axis": {"range": [0, 100]},
+                "bar": {"color": color},
+                "bgcolor": "#151E30",
+                "borderwidth": 0,
+                "steps": [
+                    {
+                        "range": [0, 30],
+                        "color": "#14532D"
+                    },
+                    {
+                        "range": [30, 60],
+                        "color": "#713F12"
+                    },
+                    {
+                        "range": [60, 100],
+                        "color": "#7F1D1D"
+                    }
+                ]
+            }
+        ))
+
+        fig.update_layout(
+            paper_bgcolor="rgba(0,0,0,0)",
+            font={"color": "#F1F5F9"},
+            height=300,
+            margin=dict(l=25, r=25, t=25, b=25)
+        )
+
+        st.plotly_chart(
+            fig,
+            use_container_width=True
+        )
+
+    with right:
+
+        st.subheader("⚠️ Identified Risk Factors")
+
+        if risk["reasons"]:
+            for reason in risk["reasons"]:
+                st.warning(reason)
+        else:
+            st.success("No significant risk factors detected.")
+
+    st.divider()
+
+    st.subheader("🧠 Hindsight Memory Intelligence")
 
     st.metric(
-        "Relevant Past Failures",
+        "Relevant Historical Failures",
         risk["similar_memory_count"]
     )
 
-    st.subheader("Recommended Actions")
+    st.caption(
+        "Historical failure analysis requires Hindsight integration."
+    )
+
+    st.divider()
+
+    st.subheader("🔗 Downstream Impact Analysis")
+
+    st.info(
+        "Service dependency analysis will be connected "
+        "during backend integration."
+    )
+
+    st.divider()
+
+    st.subheader("💡 Recommended Actions")
 
     if recommendations:
         st.write(recommendations)
     else:
-        st.info("Review deployment logs and verify infrastructure changes.")
+        st.write("1. Review deployment error logs.")
+        st.write("2. Verify infrastructure changes.")
+        st.write("3. Check affected service health.")
+        st.write("4. Validate the deployment before production.")
 
     st.caption(
         "Prototype risk score, not a statistical failure probability."
     )
 
 
+def render_feedback():
+
+    st.divider()
+    st.subheader("📝 Deployment Outcome Feedback")
+
+    with st.form("feedback_form"):
+
+        outcome = st.selectbox(
+            "Actual Deployment Outcome",
+            ["Success", "Failure", "Rolled Back"]
+        )
+
+        root_cause = st.text_area(
+            "Actual Root Cause"
+        )
+
+        resolution = st.text_area(
+            "Resolution / Fix Applied"
+        )
+
+        submitted = st.form_submit_button(
+            "Submit Deployment Feedback"
+        )
+
+    if submitted:
+
+        feedback = {
+            "outcome": outcome,
+            "root_cause": root_cause,
+            "resolution": resolution
+        }
+
+        st.session_state["preview_feedback"] = feedback
+
+        st.info(
+            "Feedback captured locally. "
+            "Hindsight storage is not connected yet."
+        )
+
+        return feedback
+
+    return None
+
+
 if __name__ == "__main__":
+
+    st.set_page_config(
+        page_title="DeployWise AI",
+        page_icon="🛡️",
+        layout="wide"
+    )
 
     data = render_dashboard()
 
@@ -177,11 +306,27 @@ if __name__ == "__main__":
             data["changes"]
         )
 
-        display_result(parsed, risk)
+        st.session_state["analysis"] = {
+            "data": data,
+            "parsed": parsed,
+            "risk": risk
+        }
 
-        with st.expander("View Uploaded Deployment Logs"):
-            st.code(data["log_text"], language="text")
+    if "analysis" in st.session_state:
 
+        result = st.session_state["analysis"]
 
+        st.success("Deployment analysis completed!")
 
+        display_result(
+            result["parsed"],
+            result["risk"]
+        )
 
+        with st.expander("📄 View Deployment Logs"):
+            st.code(
+                result["data"]["log_text"],
+                language="text"
+            )
+
+        render_feedback()
