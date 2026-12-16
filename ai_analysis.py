@@ -1,68 +1,141 @@
-
 import os
 from dotenv import load_dotenv
 from groq import Groq
-from hindsight_memory import recall_failure
 
 load_dotenv()
 
-def analyze_deployment(parsed_logs):
+
+def analyze_deployment(context, memories, risk):
+    """
+    Analyze deployment using Groq AI, Hindsight memories,
+    and ML-based risk prediction.
+
+    Arguments:
+        context: Deployment details and parsed logs.
+        memories: Previously recalled Hindsight experiences.
+        risk: ML risk prediction result.
+    """
+
+    # --------------------------------------------------
+    # STEP 1: LOAD DEPLOYMENT INFORMATION
+    # --------------------------------------------------
+
+    service = context.get("service", "Unknown")
+    version = context.get("version", "Unknown")
+    environment = context.get("environment", "Unknown")
+    changes = context.get("changes", "")
+
+    parsed = context.get("parsed_log", {})
+
+    errors = parsed.get("errors", [])
+    warnings = parsed.get("warnings", [])
+    info = parsed.get("info", [])
+
+    # --------------------------------------------------
+    # STEP 2: PREPARE HINDSIGHT MEMORIES
+    # --------------------------------------------------
+
+    if memories:
+        memory_context = "\n".join(
+            str(memory) for memory in memories
+        )
+    else:
+        memory_context = "No matching previous deployment memories found."
+
+    # --------------------------------------------------
+    # STEP 3: PREPARE ML RISK INFORMATION
+    # --------------------------------------------------
+
+    risk_score = risk.get("score", "N/A")
+    risk_level = risk.get("level", "Unknown")
+    predicted_status = risk.get("predicted_status", "Unknown")
+
+    features = risk.get("features", [])
+
+    # --------------------------------------------------
+    # STEP 4: CHECK GROQ API KEY
+    # --------------------------------------------------
+
     api_key = os.getenv("GROQ_API_KEY")
 
     if not api_key:
-        raise ValueError("GROQ_API_KEY missing. Check your .env file.")
+        raise ValueError(
+            "GROQ_API_KEY missing. Check your .env file."
+        )
 
     client = Groq(api_key=api_key)
 
-    # Extract errors for memory search
-    errors = parsed_logs.get("errors", [])
-    error_text = " ".join(
-        item["message"] for item in errors
-    )
-
-    # Recall previous deployment memories
-    query = error_text if error_text else "Previous deployment failures and solutions"
-
-    memory_result = recall_failure(query)
-
-    memories = []
-    if memory_result and memory_result.results:
-        memories = [item.text for item in memory_result.results]
-
-    memory_context = "\n".join(memories) if memories else "No matching previous memories found."
+    # --------------------------------------------------
+    # STEP 5: PREPARE AI PROMPT
+    # --------------------------------------------------
 
     prompt = f"""
-    Analyze this deployment log information.
+You are a professional DevOps deployment failure analysis assistant.
 
-    Errors:
-    {parsed_logs.get("errors", [])}
+Analyze the following deployment information.
 
-    Warnings:
-    {parsed_logs.get("warnings", [])}
+DEPLOYMENT DETAILS:
+Service: {service}
+Version: {version}
+Environment: {environment}
 
-    Infrastructure Changes:
-    {parsed_logs.get("infrastructure_changes", [])}
+INFRASTRUCTURE CHANGES:
+{changes}
 
-    Previous Hindsight Memories:
-    {memory_context}
+DEPLOYMENT ERRORS:
+{errors}
 
-    Explain:
-    1. Possible root causes of failures.
-    2. Downstream effects on deployment and infrastructure.
-    3. Whether previous memories are relevant.
-    4. Recommended solutions.
+DEPLOYMENT WARNINGS:
+{warnings}
 
-    Use previous memories as historical context.
-    Clearly distinguish confirmed facts from possible causes.
-    Do not invent information.
-    """
+INFORMATION LOGS:
+{info}
+
+HINDSIGHT PREVIOUS DEPLOYMENT EXPERIENCES:
+{memory_context}
+
+MACHINE LEARNING RISK ASSESSMENT:
+Risk Score: {risk_score}/100
+Risk Level: {risk_level}
+Predicted Outcome: {predicted_status}
+
+ML FEATURE CONTRIBUTIONS:
+{features}
+
+Provide a structured deployment analysis containing:
+
+1. Deployment Summary
+2. Possible Root Causes of Errors
+3. Warning Analysis
+4. Infrastructure Change Analysis
+5. Previous Incident Comparison using Hindsight memories
+6. ML Risk Assessment Interpretation
+7. Potential Downstream Service Impact
+8. Recommended Solutions and Preventive Actions
+
+IMPORTANT:
+- Use Hindsight memories as historical context.
+- Explain how the ML risk prediction relates to the deployment.
+- Clearly distinguish confirmed facts from possible causes.
+- Do not invent deployment information.
+- Do not claim that a deployment has failed unless confirmed.
+- Provide practical recommendations.
+"""
+
+    # --------------------------------------------------
+    # STEP 6: GENERATE GROQ AI ANALYSIS
+    # --------------------------------------------------
 
     response = client.chat.completions.create(
         model="openai/gpt-oss-120b",
         messages=[
             {
                 "role": "system",
-                "content": "You are a DevOps deployment failure analysis assistant."
+                "content": (
+                    "You are a DevOps deployment failure "
+                    "analysis assistant. Provide accurate, "
+                    "structured and practical analysis."
+                )
             },
             {
                 "role": "user",
@@ -74,22 +147,11 @@ def analyze_deployment(parsed_logs):
 
     analysis = response.choices[0].message.content
 
-    print("\n===== AI DEPLOYMENT ANALYSIS =====")
-    print(analysis)
+    # --------------------------------------------------
+    # STEP 7: RETURN ANALYSIS TO STREAMLIT DASHBOARD
+    # --------------------------------------------------
+
+    if not analysis:
+        raise ValueError("Groq returned an empty analysis.")
 
     return analysis
-
-
-if __name__ == "__main__":
-    from log_processor import process_logs
-
-    sample_logs = """
-    INFO: Deployment started
-    WARNING: Database configuration is deprecated
-    ERROR: Database connection failed
-    INFO: Kubernetes deployment updated
-    INFO: Server instance scaled
-    """
-
-    parsed_result = process_logs(sample_logs)
-    analyze_deployment(parsed_result)
