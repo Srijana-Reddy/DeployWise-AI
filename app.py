@@ -10,6 +10,19 @@ import pandas as pd
 # --------------------------------------------------
 
 load_dotenv()
+# Load Streamlit Cloud secrets into environment variables
+for key in [
+    "HINDSIGHT_API_KEY",
+    "HINDSIGHT_BASE_URL",
+    "HINDSIGHT_BANK_ID",
+    "GROQ_API_KEY",
+    "GROQ_MODEL"
+]:
+    try:
+        if key in st.secrets:
+            os.environ[key] = str(st.secrets[key])
+    except Exception:
+        pass
 
 # --------------------------------------------------
 # PAGE CONFIGURATION
