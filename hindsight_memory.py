@@ -3,14 +3,16 @@ import os
 from dotenv import load_dotenv
 from hindsight_client import Hindsight
 
-# Load environment variables from .env
+# Load environment variables
 load_dotenv()
 
 API_KEY = os.getenv("HINDSIGHT_API_KEY")
+
 BASE_URL = os.getenv(
     "HINDSIGHT_BASE_URL",
     "https://api.hindsight.ai"
 )
+
 BANK_ID = os.getenv(
     "HINDSIGHT_BANK_ID",
     "deploywise-memory"
@@ -31,10 +33,66 @@ def get_client():
     )
 
 
-def retain_failure(error, root_cause, solution, deployment="unknown"):
-    """Store deployment failure and its solution in memory."""
+class HindsightMemory:
+    """Hindsight memory integration for DeployWise AI."""
 
-    client = get_client()
+    def recall(self, query):
+        """Retrieve previous deployment experiences."""
+
+        client = get_client()
+
+        try:
+            result = client.recall(
+                bank_id=BANK_ID,
+                query=query
+            )
+
+            if not result.results:
+                return []
+
+            return [
+                memory.text for memory in result.results
+            ]
+
+        finally:
+            client.close()
+
+    def retain(self, content):
+        """Store deployment experience."""
+
+        client = get_client()
+
+        try:
+            result = client.retain(
+                bank_id=BANK_ID,
+                content=content
+            )
+
+            return result
+
+        finally:
+            client.close()
+
+    def reflect(self, query):
+        """Generate insights from previous memories."""
+
+        client = get_client()
+
+        try:
+            response = client.reflect(
+                bank_id=BANK_ID,
+                query=query
+            )
+
+            return response
+
+        finally:
+            client.close()
+
+
+# Helper functions for deployment failure management
+
+def retain_failure(error, root_cause, solution, deployment="unknown"):
 
     content = (
         f"Deployment: {deployment}. "
@@ -43,65 +101,34 @@ def retain_failure(error, root_cause, solution, deployment="unknown"):
         f"Solution: {solution}."
     )
 
-    try:
-        result = client.retain(
-            bank_id=BANK_ID,
-            content=content
-        )
-        print("Deployment failure stored successfully!")
-        return result
-    finally:
-        client.close()
+    memory = HindsightMemory()
+
+    return memory.retain(content)
 
 
 def recall_failure(query):
-    """Retrieve previous deployment failures."""
 
-    client = get_client()
+    memory = HindsightMemory()
 
-    try:
-        result = client.recall(
-            bank_id=BANK_ID,
-            query=query
-        )
-
-        print("\nPrevious memories:")
-
-        if not result.results:
-            print("No matching memories found.")
-        else:
-            for memory in result.results:
-                print("-", memory.text)
-
-        return result
-    finally:
-        client.close()
+    return memory.recall(query)
 
 
 def reflect_failure(query):
-    """Generate insights using previous memories."""
 
-    client = get_client()
+    memory = HindsightMemory()
 
-    try:
-        response = client.reflect(
-            bank_id=BANK_ID,
-            query=query
-        )
+    response = memory.reflect(query)
 
-        print("\nHindsight Reflection:")
-        print(response.text)
+    print("\nHindsight Reflection:")
+    print(response.text)
 
-        return response
-    finally:
-        client.close()
+    return response
 
 
 if __name__ == "__main__":
 
     print("DeployWise AI - Hindsight Memory Test")
 
-    # Test 1: Retain
     retain_failure(
         error="Database connection failed",
         root_cause="Incorrect database URL",
@@ -109,12 +136,13 @@ if __name__ == "__main__":
         deployment="Test Deployment"
     )
 
-    # Test 2: Recall
-    recall_failure(
-        query="Have we experienced database connection failures before?"
+    print("\nMemory stored successfully!")
+
+    memories = recall_failure(
+        query="database connection failure"
     )
 
-    # Test 3: Reflect
-    reflect_failure(
-        query="What lessons can we learn from previous database failures?"
-    )
+    print("\nRetrieved memories:")
+
+    for memory in memories:
+        print("-", memory)

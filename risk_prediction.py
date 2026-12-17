@@ -1,64 +1,137 @@
 
+import os
+import joblib
+import pandas as pd
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+MODEL_PATH = os.path.join(BASE_DIR, "logistic_risk_model.pkl")
+
+if not os.path.exists(MODEL_PATH):
+    raise FileNotFoundError(
+        "logistic_risk_model.pkl not found. "
+        "Run train_logistic_model.py first."
+    )
+
+model_data = joblib.load(MODEL_PATH)
+
+model = model_data["model"]
+FEATURES = model_data["features"]
+
+
 def calculate_risk(parsed, memories, changes):
-    score = 0
-    reasons = []
 
-    # Check deployment errors
-    if parsed.get("error_count", 0) > 0:
-        score += 25
-        reasons.append("Errors detected in deployment logs")
+    errors = parsed.get("errors", [])
+    warnings = parsed.get("warnings", [])
+    info = parsed.get("info", [])
 
-    # Check deployment failure
-    if parsed.get("deployment_failed_signal", False):
-        score += 20
-        reasons.append("Deployment failure signal detected")
+    change_text = changes.lower()
 
-    # Check warnings
-    if parsed.get("warning_count", 0) >= 3:
-        score += 10
-        reasons.append("Multiple warnings detected")
+    # Extract features from deployment information
+    input_data = {
+        "error_count": len(errors),
+        "warning_count": len(warnings),
+        "info_count": len(info),
+        "past_failure_count": len(memories),
+        "database_change": int("database" in change_text),
+        "network_change": int("network" in change_text),
+        "config_change": int(
+            "config" in change_text or
+            "configuration" in change_text
+        )
+    }
 
-    # Check infrastructure changes
-    sensitive_changes = [
-        "database",
-        "network",
-        "firewall",
-        "configuration",
-        "migration",
-        "security",
-        "server"
-    ]
+    input_df = pd.DataFrame(
+        [input_data],
+        columns=FEATURES
+    )
 
-    if any(word in changes.lower() for word in sensitive_changes):
-        score += 15
-        reasons.append("Sensitive infrastructure changes detected")
+    # Predict failure probability
+    probabilities = model.predict_proba(input_df)[0]
 
-    # Check relevant historical failures
-    relevant_memories = [
-        memory for memory in (memories or [])
-        if isinstance(memory, dict)
-        and memory.get("relevant") is True
-        and memory.get("outcome", "").lower() == "failure"
-    ]
+    classes = list(model.classes_)
+    failure_index = classes.index("Failure")
 
-    if relevant_memories:
-        score += 20
-        reasons.append("Relevant historical deployment failure found")
+    failure_probability = probabilities[failure_index]
 
-    # Limit score
-    score = min(score, 100)
+    risk_score = round(failure_probability * 100)
 
-    # Classify risk
-    if score >= 60:
-        level = "High"
-    elif score >= 30:
-        level = "Medium"
+    if risk_score >= 70:
+        risk_level = "High"
+    elif risk_score >= 35:
+        risk_level = "Medium"
     else:
-        level = "Low"
+        risk_level = "Low"
+
+    predicted_status = (
+        "Failure" if failure_probability >= 0.5
+        else "Success"
+    )
+
+    # ------------------------------------------
+    # FEATURE EXPLAINABILITY
+    # ------------------------------------------
+
+    # Find StandardScaler and LogisticRegression
+    scaler = next(
+        step for step in model.named_steps.values()
+        if hasattr(step, "mean_") and hasattr(step, "scale_")
+    )
+
+    classifier = next(
+        step for step in model.named_steps.values()
+        if hasattr(step, "coef_")
+    )
+
+    # Convert input features to standardized values
+    scaled_values = scaler.transform(input_df)[0]
+
+    # Logistic Regression coefficients
+    coefficients = classifier.coef_[0]
+
+    # Binary Logistic Regression coefficients describe
+    # the log-odds of classes_[1].
+    # Adjust direction so positive means more Failure risk.
+    failure_direction = (
+        1 if classifier.classes_[1] == "Failure" else -1
+    )
+
+    feature_explanations = []
+
+    for feature, actual_value, scaled_value, coefficient in zip(
+        FEATURES,
+        input_df.iloc[0].tolist(),
+        scaled_values,
+        coefficients
+    ):
+
+        contribution = (
+            float(scaled_value) *
+            float(coefficient) *
+            failure_direction
+        )
+
+        feature_explanations.append({
+            "feature": feature,
+            "value": actual_value,
+            "contribution": round(contribution, 4),
+            "effect": (
+                "Increases failure risk"
+                if contribution > 0
+                else "Decreases failure risk"
+                if contribution < 0
+                else "No contribution"
+            )
+        })
+
+    # Show strongest contributions first
+    feature_explanations.sort(
+        key=lambda item: abs(item["contribution"]),
+        reverse=True
+    )
 
     return {
-        "score": score,
-        "level": level,
-        "reasons": reasons,
-        "similar_memory_count": len(relevant_memories)
+        "score": risk_score,
+        "level": risk_level,
+        "predicted_status": predicted_status,
+        "features": feature_explanations
     }

@@ -10,7 +10,6 @@ from risk_prediction import calculate_risk
 from frontend.impact_map import render_impact_map
 from log_processor import process_logs
 from ai_analysis import analyze_deployment as run_ai_analysis
-from hindsight_memory import retain_failure
 
 def render_dashboard():
 
@@ -159,15 +158,15 @@ def display_result(
                     "borderwidth": 0,
                     "steps": [
                         {
-                            "range": [0, 30],
+                            "range": [0, 35],
                             "color": "#14532D"
                         },
                         {
-                            "range": [30, 60],
+                            "range": [35, 70],
                             "color": "#713F12"
                         },
                         {
-                            "range": [60, 100],
+                            "range": [70, 100],
                             "color": "#7F1D1D"
                         }
                     ]
@@ -189,14 +188,23 @@ def display_result(
         )
 
     with right:
+        st.subheader("Identified Risk Factors")
 
-        st.subheader("⚠️ Identified Risk Factors")
+        for feature in risk["features"]:
+            name = feature["feature"].replace("_", " ").title()
+            contribution = feature["contribution"]
 
-        if risk["reasons"]:
-            for reason in risk["reasons"]:
-                st.warning(reason)
-        else:
-            st.success("No significant risk factors detected.")
+            message = (
+                f"{name}: {feature['value']} | "
+                f"Contribution: {contribution:+.4f}"
+            )
+
+            if contribution > 0:
+                st.warning(message)
+            else:
+                st.info(message)
+
+        st.caption("Feature contributions are measured in log-odds.")
 
     st.divider()
 
@@ -204,7 +212,11 @@ def display_result(
 
     st.metric(
         "Relevant Historical Failures",
-        risk["similar_memory_count"]
+         next(
+    (f["value"] for f in risk["features"]
+     if f["feature"] == "past_failure_count"),
+    0
+)
     )
 
     st.caption(
@@ -230,7 +242,7 @@ def display_result(
         st.write("4. Validate the deployment before production.")
 
     st.caption(
-        "Prototype risk score, not a statistical failure probability."
+        "ML-estimated failure probability based on synthetic demo data. Not validated for production use."
     )
 
 
@@ -291,19 +303,7 @@ if __name__ == "__main__":
 
         parsed_logs = process_logs(data["log_text"])
 
-        parsed = {
-            "error_count": len(parsed_logs["errors"]),
-            "warning_count": len(parsed_logs["warnings"]),
-            "deployment_failed_signal": any(
-                keyword in data["log_text"].lower()
-                for keyword in [
-                    "deployment failed",
-                    "rolled back",
-                    "health check failed",
-                    "build failed"
-                ]
-            )
-        }
+        parsed = parsed_logs
 
         risk = calculate_risk(
             parsed,
