@@ -7,7 +7,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from risk_prediction import calculate_risk
-
+from frontend.impact_map import render_impact_map
+from log_processor import process_logs
+from ai_analysis import analyze_deployment as run_ai_analysis
+from hindsight_memory import retain_failure
 
 def render_dashboard():
 
@@ -18,11 +21,13 @@ def render_dashboard():
     with st.sidebar:
         st.title("DeployWise AI")
         st.divider()
+
         st.markdown("### Navigation")
         st.write("📊 Deployment Dashboard")
         st.write("🧠 Hindsight Memory")
         st.write("🔍 Risk Intelligence")
         st.write("🔗 Impact Analysis")
+
         st.divider()
         st.caption("AI-Powered DevOps Intelligence")
 
@@ -96,7 +101,12 @@ def render_dashboard():
     return None
 
 
-def display_result(parsed, risk, recommendations=None):
+def display_result(
+    parsed,
+    risk,
+    recommendations=None,
+    service="Unknown Service"
+):
 
     st.divider()
     st.header("📊 Deployment Risk Intelligence")
@@ -134,34 +144,36 @@ def display_result(parsed, risk, recommendations=None):
 
         st.subheader("Deployment Risk Gauge")
 
-        fig = go.Figure(go.Indicator(
-            mode="gauge+number",
-            value=score,
-            number={
-                "suffix": "/100",
-                "font": {"color": color}
-            },
-            gauge={
-                "axis": {"range": [0, 100]},
-                "bar": {"color": color},
-                "bgcolor": "#151E30",
-                "borderwidth": 0,
-                "steps": [
-                    {
-                        "range": [0, 30],
-                        "color": "#14532D"
-                    },
-                    {
-                        "range": [30, 60],
-                        "color": "#713F12"
-                    },
-                    {
-                        "range": [60, 100],
-                        "color": "#7F1D1D"
-                    }
-                ]
-            }
-        ))
+        fig = go.Figure(
+            go.Indicator(
+                mode="gauge+number",
+                value=score,
+                number={
+                    "suffix": "/100",
+                    "font": {"color": color}
+                },
+                gauge={
+                    "axis": {"range": [0, 100]},
+                    "bar": {"color": color},
+                    "bgcolor": "#151E30",
+                    "borderwidth": 0,
+                    "steps": [
+                        {
+                            "range": [0, 30],
+                            "color": "#14532D"
+                        },
+                        {
+                            "range": [30, 60],
+                            "color": "#713F12"
+                        },
+                        {
+                            "range": [60, 100],
+                            "color": "#7F1D1D"
+                        }
+                    ]
+                }
+            )
+        )
 
         fig.update_layout(
             paper_bgcolor="rgba(0,0,0,0)",
@@ -172,7 +184,8 @@ def display_result(parsed, risk, recommendations=None):
 
         st.plotly_chart(
             fig,
-            use_container_width=True
+            use_container_width=True,
+            key="risk_chart"
         )
 
     with right:
@@ -200,12 +213,9 @@ def display_result(parsed, risk, recommendations=None):
 
     st.divider()
 
-    st.subheader("🔗 Downstream Impact Analysis")
+    st.subheader("🔗 Impact Analysis")
 
-    st.info(
-        "Service dependency analysis will be connected "
-        "during backend integration."
-    )
+    render_impact_map(service, level)
 
     st.divider()
 
@@ -213,6 +223,7 @@ def display_result(parsed, risk, recommendations=None):
 
     if recommendations:
         st.write(recommendations)
+
     else:
         st.write("1. Review deployment error logs.")
         st.write("2. Verify infrastructure changes.")
@@ -277,18 +288,13 @@ if __name__ == "__main__":
     )
 
     data = render_dashboard()
-
     if data:
 
-        lines = data["log_text"].lower().splitlines()
+        parsed_logs = process_logs(data["log_text"])
 
         parsed = {
-            "error_count": sum(
-                1 for line in lines if "error" in line
-            ),
-            "warning_count": sum(
-                1 for line in lines if "warning" in line
-            ),
+            "error_count": len(parsed_logs["errors"]),
+            "warning_count": len(parsed_logs["warnings"]),
             "deployment_failed_signal": any(
                 keyword in data["log_text"].lower()
                 for keyword in [
@@ -318,9 +324,11 @@ if __name__ == "__main__":
 
         st.success("Deployment analysis completed!")
 
+        # Display dashboard only once
         display_result(
             result["parsed"],
-            result["risk"]
+            result["risk"],
+            service=result["data"]["service"]
         )
 
         with st.expander("📄 View Deployment Logs"):
