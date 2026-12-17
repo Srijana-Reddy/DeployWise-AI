@@ -213,7 +213,6 @@ def display_result(
 
     st.divider()
 
-    st.subheader("🔗 Impact Analysis")
 
     render_impact_map(service, level)
 
